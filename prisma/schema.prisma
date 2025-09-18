@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Recruiter {
+  recruiter_id    Int              @id @default(autoincrement())
+  name            String
+  email           String           @unique
+  phone           String?
+  company         String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  jobApplications JobApplication[]
+}
+
+model Company {
+  company_id      Int              @id @default(autoincrement())
+  name            String
+  website         String?
+  industry        String?
+  location        String?
+  size            String? // e.g., "1-10", "11-50", "51-200", "201-500", "500+"
+  createdAt       DateTime         @default(now()) @map("created_at")
+  jobApplications JobApplication[]
+}
+
+model JobApplication {
+  application_id    Int                        @id @default(autoincrement())
+  company           Company?                   @relation(fields: [companyId], references: [company_id])
+  companyId         Int?                       @map("company_id")
+  job_title         String
+  job_description   String?
+  salary_range      String?
+  application_date  DateTime                   @map("application_date")
+  source            String? // e.g., 'LinkedIn', 'Company Website', 'Referral', 'Indeed'
+  has_cover_letter  Boolean                    @default(false) @map("has_cover_letter")
+  recruiter         Recruiter?                 @relation(fields: [recruiterId], references: [recruiter_id])
+  recruiterId       Int?                       @map("recruiter_id")
+  current_status    String                     @default("Applied") @map("current_status") // Current status
+  is_ghosted        Boolean                    @default(false) @map("is_ghosted")
+  ghosted_date      DateTime?                  @map("ghosted_date")
+  notes             String?
+  job_url           String?                    @map("job_url")
+  priority          String                     @default("Medium") // High, Medium, Low
+  createdAt         DateTime                   @default(now()) @map("created_at")
+  updatedAt         DateTime                   @updatedAt @map("updated_at")
+  statusHistory     ApplicationStatusHistory[]
+  applicationStages ApplicationStage[]
+}
+
+// Track all status changes over time
+model ApplicationStatusHistory {
+  history_id     Int            @id @default(autoincrement())
+  jobApplication JobApplication @relation(fields: [applicationId], references: [application_id], onDelete: Cascade)
+  applicationId  Int            @map("application_id")
+  from_status    String?        @map("from_status") // Previous status (null for initial)
+  to_status      String         @map("to_status") // New status
+  changed_date   DateTime       @default(now()) @map("changed_date")
+  notes          String?
+  automated      Boolean        @default(false) // True if changed by system (e.g., auto-ghosting)
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  @@index([applicationId, changed_date])
+}
+
+// Detailed stages within the application process
+model ApplicationStage {
+  stage_id       Int            @id @default(autoincrement())
+  jobApplication JobApplication @relation(fields: [applicationId], references: [application_id], onDelete: Cascade)
+  applicationId  Int            @map("application_id")
+  stage_type     String         @map("stage_type") // 'Initial Application', 'Phone Screen', 'Technical Interview', 'On-site', 'Final Interview', 'Reference Check'
+  stage_name     String         @map("stage_name") // Custom name for this stage
+  scheduled_date DateTime?      @map("scheduled_date")
+  completed_date DateTime?      @map("completed_date")
+  outcome        String? // 'Passed', 'Failed', 'No Response', 'Cancelled'
+  interviewer    String? // Name of interviewer
+  duration       Int? // Duration in minutes
+  feedback       String?
+  next_steps     String?        @map("next_steps")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  @@index([applicationId, scheduled_date])
+}
